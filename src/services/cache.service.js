@@ -1,0 +1,67 @@
+const redisClient = require('../config/redis');
+
+async function ensureConnection() {
+  if (!redisClient) {
+    return false;
+  }
+
+  if (redisClient.status === 'ready' || redisClient.status === 'connecting') {
+    return true;
+  }
+
+  try {
+    await redisClient.connect();
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+async function getCachedValue(key) {
+  const isConnected = await ensureConnection();
+
+  if (!isConnected) {
+    return null;
+  }
+
+  try {
+    const payload = await redisClient.get(key);
+    return payload ? JSON.parse(payload) : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+async function setCachedValue(key, value, ttlSeconds = 120) {
+  const isConnected = await ensureConnection();
+
+  if (!isConnected) {
+    return;
+  }
+
+  try {
+    await redisClient.set(key, JSON.stringify(value), 'EX', ttlSeconds);
+  } catch (error) {}
+}
+
+async function clearByPattern(pattern) {
+  const isConnected = await ensureConnection();
+
+  if (!isConnected) {
+    return;
+  }
+
+  try {
+    const keys = await redisClient.keys(pattern);
+
+    if (keys.length) {
+      await redisClient.del(keys);
+    }
+  } catch (error) {}
+}
+
+module.exports = {
+  getCachedValue,
+  setCachedValue,
+  clearByPattern
+};
